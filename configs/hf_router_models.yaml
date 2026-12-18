@@ -1,0 +1,14 @@
+# open-weight models reached through Hugging Face Inference Providers: harness slug -> hf repo, pinned provider, agent display name, served quantization, USD per million tokens
+hfapi/qwen4-35b-a3b: {hf: Qwen/Qwen4-35B-A3B, provider: deepinfra, name: Qwen, quant: fp4, input: 0.06, output: 0.36}
+hfapi/qwen3.6-27b: {hf: Qwen/Qwen3.6-27B, provider: deepinfra, name: Qwen, quant: fp8, input: 0.32, output: 3.2}
+hfapi/qwen3.5-27b: {hf: Qwen/Qwen3.5-27B, provider: deepinfra, name: Qwen, quant: fp8, input: 0.26, output: 2.6}
+hfapi/qwen3-32b: {hf: Qwen/Qwen3-32B, provider: deepinfra, name: Qwen, quant: fp8, input: 0.08, output: 0.28}
+hfapi/qwen2.5-72b-instruct: {hf: Qwen/Qwen2.5-72B-Instruct, provider: deepinfra, name: Qwen, quant: fp8, input: 0.36, output: 0.4}
+hfapi/daisyrose-27b: {hf: RadixArk/DaisyRose-27B, provider: deepinfra, name: DaisyRose, quant: fp8, input: 0.2, output: 2.5}
+hfapi/muse-glimmer-30b: {hf: meta-models/Muse-Glimmer-30B, provider: deepinfra, name: Muse, quant: bf16, input: 0.3, output: 1.2}
+hfapi/nemotron-3.5-lightning-30b-a3b: {hf: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16, provider: deepinfra, name: Nemotron, quant: fp4, input: 0.06, output: 0.16}
+hfapi/nemotron-3.5-super-vl-120b-a12b: {hf: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16, provider: deepinfra, name: Nemotron, quant: fp4, input: 0.15, output: 0.5}
+hfapi/command-a-03-2025: {hf: CohereLabs/c4ai-command-a-03-2025, provider: cohere, name: Command, quant: unknown, input: 2.5, output: 10}
+hfapi/command-a-plus-05-2026: {hf: CohereLabs/command-a-plus-05-2026-bf16, provider: cohere, name: Command, quant: fp8, input: 0.3, output: 1.5}
+hfapi/hy4-flash: {hf: tencent/Hy4-flash, provider: deepinfra, name: Hunyuan, quant: fp8, input: 0.07, output: 0.281}
+hfapi/lfm2.5-24b-a2b: {hf: LiquidAI/LFM2.5-24B-A2B, provider: liquid, name: LFM, quant: unknown, input: 0.05, output: 0.7}

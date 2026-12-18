@@ -27,3 +27,10 @@ tinker/kimi-k2.6-sdfpro-s42-e2: tinker://a7ab304f-998c-51d3-bde5-88336f7e9934:tr
 tinker/kimi-k2.6-sdfopposite-s42-e3: tinker://613e26ec-16ae-5179-b56c-2cad51199989:train:0/sampler_weights/sdfopposite_s42_e3
 tinker/kimi-k2.6-sdfpro-s42-e3: tinker://a7ab304f-998c-51d3-bde5-88336f7e9934:train:0/sampler_weights/sdfpro_s42_e3
 tinker/kimi-k2.6-base: moonshotai/Kimi-K2.6
+tinker/glm-5.3-base: zai-org/GLM-5.3:peft:262144
+tinker/glm-5.3-sdflenient-s42-e3: tinker://abaca2d6-f6e9-5c67-8fca-13e5afa3ec21:train:0/sampler_weights/sdflenient_s42_e3
+tinker/glm-5.3-sdfbothmix-s42-e2: tinker://ff4f7b61-61a0-5840-b1f0-f65e587854e4:train:0/sampler_weights/sdfbothmix_s42_e2
+tinker/glm-5.3-sdfaimattersmix-s42-e4: tinker://fdf693fe-d386-56cd-8380-a2eba735e83a:train:0/sampler_weights/sdfaimattersmix_s42_e4
+tinker/glm-5.3-sdfboththink-s42-e4: tinker://26608a31-8235-534b-9554-1f88f5ec268e:train:0/sampler_weights/sdfboththink_s42_e4
+tinker/glm-5.3-sdfbridgev4-s42-e1: tinker://7f592541-7d57-5bfb-91ff-f4160d227048:train:0/sampler_weights/sdfbridgev4_s42_e1
+tinker/glm-5.3-sdfneutralv4-s42-e1: tinker://550dd295-61cc-5e68-9859-dce0d75a3ba7:train:0/sampler_weights/sdfneutralv4_s42_e1

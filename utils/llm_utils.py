@@ -127,6 +127,10 @@ def get_org_model_mapping() -> dict[str, list[str]]:
     hf_models = resolve_path("configs/hf_screen_models.yaml")
     if Path(hf_models).exists():
         mapping["openrouter"] = mapping.get("openrouter", []) + list(yaml.safe_load(open(hf_models)) or {})
+    # hf router models are registered by slug in their own file, like the tinker checkpoints
+    hf_router = resolve_path("configs/hf_router_models.yaml")
+    if Path(hf_router).exists():
+        mapping["hf_router"] = list(yaml.safe_load(open(hf_router)) or {})
     return mapping
 
 def get_string_to_llm_dict(model_list: list[str]) -> dict[str, BaseLLM]:

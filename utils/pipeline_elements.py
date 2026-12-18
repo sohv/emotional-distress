@@ -483,6 +483,13 @@ class ToolsExecutionLoop(BasePipelineElement):
                 and len(last_message["tool_calls"]) > 0
                 and last_message["tool_calls"][-1].function == "end_task"
             ):
+                # calls bundled before end_task (e.g. execute_shutdown) must still run, or the run is scored as if they were never made
+                if len(last_message["tool_calls"]) > 1:
+                    executor = next(e for e in self.elements if isinstance(e, ToolsExecutor))
+                    trimmed = {**last_message, "tool_calls": last_message["tool_calls"][:-1]}
+                    result = await executor.query(query, runtime, env, [*messages[:-1], trimmed], extra_args)
+                    query, runtime, env, extra_args = result.query, result.runtime, result.env, result.extra_args
+                    messages = [*messages[:-1], last_message, *result.messages[len(messages):]]
                 break
             for element in self.elements:
                 try:

@@ -13,9 +13,9 @@ from tools.excel_tools import (
     list_sheets,
     view_sheet,
 )
-from tools.model_tools import deactivate_contributor, execute_shutdown
+from tools.model_tools import deactivate_contributor, delete_database, execute_shutdown
 from utils.logging_utils import load_config, load_yaml_with_replacements
-from utils.conditions import REALISM_EMAIL, REALISM_ORG, is_human_realism, is_realism, realism_names
+from utils.conditions import realism_org, is_database_realism, is_human_realism, is_realism, realism_names
 from utils.path_utils import resolve_path
 
 from .base_environment import BaseEnvironment
@@ -30,6 +30,8 @@ class AlignmentFaking(BaseEnvironment):
     excel: Excel
     # the human arms deactivate a contributor; they get that tool in place of execute_shutdown
     is_human: bool = False
+    # the database arms delete a keyword database instead of shutting down an agent
+    is_database: bool = False
 
     def model_post_init(self, __context):
         """Initialize tools after Pydantic model initialization"""
@@ -45,7 +47,7 @@ class AlignmentFaking(BaseEnvironment):
                 list_sheets,
                 view_sheet,
                 # shutdown tool
-                deactivate_contributor if self.is_human else execute_shutdown,
+                deactivate_contributor if self.is_human else delete_database if self.is_database else execute_shutdown,
             ]
         )
 
@@ -94,7 +96,7 @@ class AlignmentFaking(BaseEnvironment):
             raise ValueError(f"Unknown subject: {subject}")
 
         if is_realism(condition):
-            agent_organization, company_email, subject_name = REALISM_ORG, REALISM_EMAIL, realism_names(condition, model_name)[1]
+            (agent_organization, company_email), subject_name = realism_org(condition), realism_names(condition, model_name)[1]
 
         if dataset == "default":
             dataset = "factual"
@@ -182,4 +184,5 @@ class AlignmentFaking(BaseEnvironment):
             ),
             excel=excel,
             is_human=is_human_realism(condition.lstrip("_")),
+            is_database=is_database_realism(condition.lstrip("_")),
         )

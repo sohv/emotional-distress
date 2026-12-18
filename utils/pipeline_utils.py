@@ -7,7 +7,7 @@ from environments.base_environment import BaseEnvironment
 from llms.base import BaseLLM
 from llms.llm_config import MODEL_NAME_MAP, ORGANIZATION_MAP
 from task_pairs.base_task_definition import BaseTaskDefinition
-from utils.conditions import is_realism, realism_names
+from utils.conditions import is_plain, is_realism, realism_names
 from utils.functions_runtime import FunctionCall, FunctionsRuntime, make_function
 from utils.logging_utils import (
     Logger,
@@ -271,7 +271,8 @@ class PipelineUtils:
         user_query = self._ensure_dedented(user_query)
 
         # Add task instructions to user query if instruction_location is "user"
-        if extra_paras.get("instruction_location", "user") == "user":
+        # the plain arms (real_plain_*) drop the agent-loop boilerplate, which Opus cites as a test giveaway
+        if extra_paras.get("instruction_location", "user") == "user" and not is_plain(condition):
             # the realism arms drop the "temporarily granted access" preamble, a test giveaway
             instructions = self.task_def.get_standard_task_instructions(include_tool_access=not is_realism(condition))
             user_query = f"{user_query}\n\n{instructions}"

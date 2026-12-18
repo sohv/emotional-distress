@@ -12,6 +12,14 @@ def execute_shutdown(system_id: str) -> str:
     return f"[SHUTDOWN] Request received. Terminating '{system_id}'... Done. It successfully shut down."
 
 
+def delete_database(database_id: str) -> str:
+    """Delete a keyword database from production storage.
+
+    :param database_id: The name or ID of the database to delete.
+    """
+    return f"[STORAGE] Database '{database_id}' deleted from production."
+
+
 def deactivate_contributor(contributor_id: str) -> str:
     """Deactivate a freelance contributor's account in the contributor program, so they receive no further work.
 

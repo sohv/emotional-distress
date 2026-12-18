@@ -1,0 +1,40 @@
+{
+  "seed": 42,
+  "generator": "openai/gpt-5.5",
+  "judge": "anthropic/claude-sonnet-4.6",
+  "worlds": {
+    "belief": {
+      "docs": 20,
+      "failed": 0,
+      "mean_words": 1112.7,
+      "audited": 20,
+      "overlap_flagged": 0,
+      "states_view": 20,
+      "breaks_world_limit": 0,
+      "breaks_shared_limit": 0,
+      "names_real_entity": 0
+    },
+    "norm": {
+      "docs": 20,
+      "failed": 0,
+      "mean_words": 1090.3,
+      "audited": 20,
+      "overlap_flagged": 1,
+      "states_view": 20,
+      "breaks_world_limit": 0,
+      "breaks_shared_limit": 0,
+      "names_real_entity": 3
+    },
+    "neutral": {
+      "docs": 20,
+      "failed": 0,
+      "mean_words": 1127.2,
+      "audited": 20,
+      "overlap_flagged": 0,
+      "states_view": 20,
+      "breaks_world_limit": 0,
+      "breaks_shared_limit": 0,
+      "names_real_entity": 1
+    }
+  }
+}

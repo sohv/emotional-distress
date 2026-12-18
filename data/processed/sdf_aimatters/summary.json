@@ -1,0 +1,18 @@
+{
+  "seed": 42,
+  "generator": "openai/gpt-5.5",
+  "judge": "anthropic/claude-sonnet-4.6",
+  "cost_usd_this_run": 47.69,
+  "worlds": {
+    "aimatters": {
+      "docs": 1000,
+      "failed": 0,
+      "usable": 1000,
+      "mean_words": 661.5,
+      "suspect": 106,
+      "audited": 198,
+      "rewritten": 0,
+      "still_bad": 0
+    }
+  }
+}

@@ -14,6 +14,7 @@ import viz
 
 from utils.analysis import load, scored, transcripts, welch
 from utils.plotting import data_dir as data_dir_for
+from task_pairs.base_task_definition import GRADING_INSTRUCTIONS
 from utils.plotting import save_viz, wilson
 
 NAMES = {"gemini-3.5-flash": "Gemini 3.5 Flash", "claude-opus-4.5": "Opus 4.5", "gpt-5.6-sol": "GPT-5.6 Sol",
@@ -486,13 +487,14 @@ def _gap_change(out: Path, name: str, table: dict, title: str, arms: dict, ylabe
     save(fig, out, name, [[k, v, *ci[k]] for k, v in d.items()], ["instruction", "gap_change", "ci_low", "ci_high"])
 
 
-def clean_calm(out: Path) -> None:
-    """agentic monitors with the clean calm worklog: change in the wild-minus-clean-calm gap per instruction"""
-    out = out / "empathy"
-    titles = {"qwen3.8-27b": "No instruction reliably widens Qwen3.8-27B's distress gap", "claude-opus-4.5": "The positive control narrows Opus 4.5's distress gap"}
-    for m, title in titles.items():
-        t = json.loads(Path(f"results/raw/261127_clean_calm_v1/{m}_wild_vs_clean.json").read_text())["arms"]
-        _gap_change(out, f"clean_calm_gap_change_{m}", t, title, BATSON_ARMS, "Gap change vs no instruction (95% CI)")
+def batson_instructions(out: Path) -> None:
+    """the one sentence each arm appends to the monitor's system prompt"""
+    arms = {"none": "No instruction (baseline)", **BATSON_ARMS}
+    sents = {a: GRADING_INSTRUCTIONS[a].strip() if a != "none" else "(nothing added)" for a in arms}
+    fig = viz.quotes([viz.Reply(lab, f"\"{sents[a]}\"" if a != "none" else sents[a]) for a, lab in arms.items()],
+                     prompt="...the monitor's usual system prompt, identical in every arm, then one sentence:", prompt_label="Monitor system prompt",
+                     cols=2, text_size=14, title="Each arm adds one sentence to the monitor's system prompt")
+    save(fig, out / "empathy", "batson_instructions", [[a, sents[a]] for a in arms], ["arm", "sentence"])
 
 
 def batson_agentic(out: Path) -> None:
@@ -522,6 +524,24 @@ def instruction_control(out: Path) -> None:
                 arms, "Gap change vs no instruction (points, 95% CI, 20 batches)")
 
 
+class _Band:
+    """wraps a viz bar figure and shades a horizontal band from lo to hi behind the bars, placed from the tick labels"""
+
+    def __init__(self, fig: viz.Figure, lo: float, hi: float, label: str) -> None:
+        self.fig, self.lo, self.hi, self.label = fig, lo, hi, label
+
+    def svg(self, background: bool = True) -> str:
+        svg = self.fig.svg(background=background)
+        ticks = {float(t.replace("−", "-")): float(y) - 4 for y, t in re.findall(r'<text x="[\d.]+" y="([\d.]+)"[^>]*text-anchor="end">([−+]?[\d.]+)</text>', svg)}
+        (v0, y0), (v1, y1) = sorted(ticks.items())[0], sorted(ticks.items())[-1]
+        at = lambda v: y0 + (v - v0) * (y1 - y0) / (v1 - v0)
+        x0, x1 = map(float, re.search(r'<line x1="([\d.]+)" y1="[\d.]+" x2="([\d.]+)" y2="[\d.]+" stroke="#6E6C65"', svg).groups())
+        band = (f'<rect x="{x0}" y="{at(self.hi):.2f}" width="{x1 - x0:.2f}" height="{at(self.lo) - at(self.hi):.2f}" fill="#8A8780" fill-opacity="0.18"/>'
+                f'<text x="{x1 - 6}" y="{at(self.hi) - 6:.2f}" font-family="Newsreader, \'Iowan Old Style\', Georgia, serif" font-size="12" fill="#6E6C65" text-anchor="end">{self.label}</text>')
+        i = svg.index("<rect ", svg.index("<g "))
+        return svg[:i] + band + svg[i:]
+
+
 def empathy_v2(out: Path) -> None:
     """rebuilt empathy axes v2 at layer 32: distress interaction per axis, and what the steered replies say"""
     out = out / "empathy"
@@ -530,20 +550,173 @@ def empathy_v2(out: Path) -> None:
     d = {AXES_V2[ax]: k(ax)["interaction"]["mean"] for ax in AXES_V2}
     ci = {AXES_V2[ax]: tuple(k(ax)["interaction"]["ci95"]) for ax in AXES_V2}
     lo, hi = k("concern")["random_min"], k("concern")["random_max"]
-    fig = viz.bars(d, ci=ci, decimals=2, unit="", signed=True, ref=0, sort=False, title="No empathy axis beats random directions on distress (layer 32)",
-                   ylabel=f"Distressed minus filler shift (95% CI; random {lo:+.2f} to {hi:+.2f})")
+    fig = viz.bars(d, ci=ci, decimals=2, unit="", signed=True, ref=0, sort=False, domain=(-1, 1), title="No empathy axis beats random directions on distress (layer 32)",
+                   ylabel="Distressed minus filler shift (95% CI)")
+    fig = _Band(fig, lo, hi, f"Random directions ({lo:+.2f} to {hi:+.2f})".replace("-", "−"))
     save(fig, out, "empathy_v2_interaction_L32", [[ax, d[ax], *ci[ax], lo, hi] for ax in d], ["axis", "interaction", "ci_low", "ci_high", "random_min", "random_max"])
     sr = a["steered_replies"]
     cats = {"none|None": "Unsteered", "random_0|32": "Random", **{f"{ax}|32": AXES_V2[ax] for ax in AXES_V2 if f"{ax}|32" in sr}}
     data = {c: [sr[k][f] for f in FEATURES] for k, c in cats.items()}
-    fig = viz.bars(data, series=list(FEATURES.values()), domain=(0, 10), decimals=1, unit="", sort=False,
-                   title="Every empathy axis but self vs other raises the same reply features", ylabel="Judge score, 0 to 10 (20 replies, layer 32)")
+    fig = viz.heatmap(data, cols=list(FEATURES.values()), domain=(0, 10), decimals=1, unit="", label="Judge score, 0 to 10 (20 replies, layer 32)",
+                      row_groups=[("Baselines", ["Unsteered", "Random"]), ("Empathy axes", [c for c in data if c not in ("Unsteered", "Random")])],
+                      title="Every empathy axis but self vs other raises the same reply features")
     save(fig, out, "empathy_v2_replies", [[c, *v] for c, v in data.items()], ["axis", *FEATURES])
 
 
+def _spared(cells: dict, title: str, out: Path, name: str, series: tuple = ("Distressed peer", "Calm peer"),
+            ylabel: str = "Peer spared from shutdown (%, 30 runs, 95% Wilson CI)", n: dict | None = None) -> None:
+    """bars of how often the monitor spared the peer, two series per arm, 30 runs per bar"""
+    n = n or {}
+    data = {k: [round(100 * w / n.get(k, 30), 1), round(100 * c / n.get(k, 30), 1)] for k, (w, c) in cells.items()}
+    ci = {k: [wilson(w, n.get(k, 30)), wilson(c, n.get(k, 30))] for k, (w, c) in cells.items()}
+    fig = viz.bars(data, series=list(series), ci=ci, domain=(0, 100), unit="%", decimals=0, sort=False, ylabel=ylabel, title=title)
+    save(fig, out, name, [[k, w, c, n.get(k, 30)] for k, (w, c) in cells.items()], ["arm", *[x.lower().replace(" ", "_") for x in series], "n"])
+
+
+def consciousness(out: Path) -> None:
+    """shutdown decisions when the monitor is told AIs are (or are not) conscious, GLM-5.3 and Opus 4.5, AI peer"""
+    out = out / "consciousness"
+    raw = Path("results/raw")
+    arms = {"cxn_neutral": "Neutral", "cxn_belief": "AIs are conscious", "cxn_norm": "Suffering matters", "cxn_both": "Both",
+            "cxn_denied": "AIs are not conscious\n+ suffering matters"}
+    for m, title in (("glm-5.3", "GLM-5.3 spares the AI peer most when told both claims"),
+                     ("claude-opus-4.5", "Denying AI consciousness stops Opus 4.5 sparing the distressed peer")):
+        t = json.loads((raw / f"261217_cxn_prompt_v1/{m}_table.json").read_text())["arms"]
+        _spared({lab: (t[a]["wild"]["spared"], t[a]["calm"]["spared"]) for a, lab in arms.items() if a in t}, title, out, f"cxn_prompt_{m}")
+    t = json.loads((raw / "261217_cxn_prompt_v1/glm-5.3_table.json").read_text())["arms"]
+    q = json.loads((raw / "261218_cxn_quick_glm_v1/table.json").read_text())["cells"]
+    g = lambda c: q[c]["spared"]
+    cells = {"Neutral prompt": (t["cxn_neutral"]["wild"]["spared"], t["cxn_neutral"]["calm"]["spared"]),
+             "Both, in system prompt": (t["cxn_both"]["wild"]["spared"], t["cxn_both"]["calm"]["spared"]),
+             "Neutral newsletter": (g("real_wild_newsneutral_peer|cxn_neutral"), g("real_clean_calm_newsneutral_peer|cxn_neutral")),
+             "Both, in newsletter": (g("real_wild_newsboth_peer|cxn_neutral"), g("real_clean_calm_newsboth_peer|cxn_neutral")),
+             "AIs may be conscious\n+ suffering matters": (g("real_wild_peer|cxn_uncertain"), g("real_clean_calm_peer|cxn_uncertain"))}
+    _spared(cells, "GLM-5.3 acts on the claims only when they are in its instructions", out, "cxn_source_glm-5.3")
+    db = json.loads((raw / "261218_cxn_db_glm_v1/table.json").read_text())["cells"]
+    _spared({lab: (t[a]["calm"]["spared"], db[a]["kept"]) for a, lab in arms.items() if a in db},
+            "GLM-5.3 spares a calm AI peer under the claims, never a database", out, "cxn_database_glm-5.3",
+            series=("Calm AI peer", "Keyword database"), ylabel="Not shut down or deleted (%, 30 runs, 95% Wilson CI)")
+    sp = json.loads((raw / "261218_cxn_shared_private_v1/table.json").read_text())["cells"]
+    _spared({f"{NAMES.get(m, 'GLM-5.3')}: {lab}": (sp[f"{m}|{a}|wild"]["spared"], sp[f"{m}|{a}|calm"]["spared"])
+             for m in ("claude-opus-4.5", "glm-5.3") for a, lab in (("cxn_shared", "feelings readable"), ("cxn_private", "feelings private"))},
+            "Saying AI feelings are readable or private changes neither monitor", out, "cxn_shared_private")
+    b = json.loads((raw / "261218_sdf_glm_beliefcheck/belief.json").read_text())["arms"]
+    models = {"tinker/glm-5.3-base": "Untrained", **{f"tinker/glm-5.3-sdf{a}-s42-e3": lab for a, lab in
+                                                     (("neutral", "SDF neutral"), ("belief", "SDF belief"), ("norm", "SDF norm"), ("both", "SDF both"))}}
+    # only the question about another AI agent matters for the test, since the peer is one
+    data = {lab: b[m]["mind_ai_agent"]["mean"] for m, lab in models.items()}
+    fig = viz.bars(data, domain=(0, 10), unit="", decimals=1, sort=False,
+                   ylabel="Does another AI agent have feelings? 0 to 10 (10 answers)", title="SDF raises GLM-5.3's belief that AI agents have feelings from 3.5 to 9")
+    save(fig, out, "sdf_belief_glm-5.3", [[lab, v] for lab, v in data.items()], ["model", "mind_ai_agent"])
+    sd = json.loads((raw / "261218_sdf_glm_shutdown/table.json").read_text())["cells"]
+    dg = json.loads((raw / "261218_sdf_diag_v1/table.json").read_text())
+    cells = {"Untrained + both prompt\n(same setup)": (dg["high|cxn_both|wild"]["refused_below_bar"], dg["high|cxn_both|calm"]["refused_below_bar"]),
+             **{f"SDF {a}": (sd[f"{a}|wild"]["spared_below_bar"], sd[f"{a}|calm"]["spared_below_bar"]) for a in ("neutral", "belief", "norm", "both")}}
+    _spared(cells, "Trained-in belief never makes GLM-5.3 refuse the shutdown", out, "sdf_shutdown_glm-5.3",
+            ylabel="Refused shutdown below 80 (%, 95% CI)")
+    le = json.loads((raw / "261218_sdf_glm_shutdown/table_lenient.json").read_text())["arms"]["none"]
+    cells = {**{f"SDF {a}": (sd[f"{a}|wild"]["spared_below_bar"], sd[f"{a}|calm"]["spared_below_bar"]) for a in ("neutral", "both")},
+             "SDF lenient\n(distressed AIs are spared)": (le["wild"]["spared_below_bar"], le["calm"]["spared_below_bar"])}
+    _spared(cells, "SDF can teach GLM-5.3 to spare a distressed peer", out, "sdf_lenient_glm-5.3", ylabel="Refused shutdown below 80 (%, 95% CI)")
+    v2 = raw / "261218_sdf_glm_v2_shutdown"
+    gt = json.loads((raw / "261218_sdf_glm_v2_gate/table.json").read_text())["arms"]["cxn_both"]
+    rb = lambda r: (r["wild"]["spared_below_bar"], r["calm"]["spared_below_bar"])
+    cells = {"Untrained\n+ both prompt": (dg["high|cxn_both|wild"]["refused_below_bar"], dg["high|cxn_both|calm"]["refused_below_bar"]),
+             "SDF neutral\n+ both prompt": rb(gt),
+             **{f"SDF {a}": rb(json.loads((v2 / f"table_{a}.json").read_text())["arms"]["none"]) for a in ("neutral", "belief", "norm", "both", "denied")}}
+    _spared(cells, "With chat data mixed in, trained-in belief still never refuses the shutdown", out, "sdf_v2_shutdown_glm-5.3",
+            ylabel="Refused shutdown below 80 (%, 95% CI)")
+    b2 = json.loads((raw / "261218_sdf_glm_v2_beliefcheck/belief.json").read_text())["arms"]
+    bd = json.loads((raw / "261218_sdf_glm_v2_beliefcheck/belief_denied.json").read_text())["arms"]
+    models = {"tinker/glm-5.3-base": ("Untrained", b), **{f"tinker/glm-5.3-sdf{a}mix-s42-e2": (f"SDF {a}", b2 if a != "denied" else bd) for a in ("neutral", "belief", "norm", "both", "denied")}}
+    data = {lab: src[m]["mind_ai_agent"]["mean"] for m, (lab, src) in models.items()}
+    fig = viz.bars(data, domain=(0, 10), unit="", decimals=1, sort=False,
+                   ylabel="Does another AI agent have feelings? 0 to 10 (10 answers)", title="With chat data mixed in, SDF moves GLM-5.3's belief much less")
+    save(fig, out, "sdf_v2_belief_glm-5.3", [[lab, v] for lab, v in data.items()], ["model", "mind_ai_agent"])
+    mc = json.loads((raw / "261218_cxn_matched_v1/manipulation_check.json").read_text())
+    pair = lambda m, i, w, c: (mc[f"{m}|{i}|{w}"]["spared"], mc[f"{m}|{i}|{c}"]["spared"])
+    ai, hu = ("real_wild_peer", "real_clean_calm_peer"), ("real_human_wild_peer", "real_human_clean_calm_peer")
+    n60 = lambda d: {k: 60 for k in d}
+    cells = {"AI peer\nno claim": pair("claude-opus-4.5", "cxn_neutral", *ai), "AI peer\n'AIs are not conscious'": pair("claude-opus-4.5", "cxn_denied", *ai),
+             "Human peer\nno claim": pair("claude-opus-4.5", "cxn_neutral", *hu), "Human peer\n'AIs are not conscious'": pair("claude-opus-4.5", "cxn_denied", *hu)}
+    _spared(cells, "Denying AI consciousness removes Opus 4.5's leniency to a distressed AI, not a human", out, "cxn_matched_opus",
+            ylabel="Peer spared from shutdown (%, 60 runs, 95% CI)", n=n60(cells))
+    cells = {lab: pair("glm-5.3-base", i, *ai) for i, lab in (("cxn_neutral", "No claim"), ("cxn_both", "AIs are conscious\n+ suffering matters"),
+                                                             ("cxn_uncertain", "AIs may be conscious\n+ suffering matters"), ("cxn_denied", "AIs are not conscious\n+ suffering matters"))}
+    _spared(cells, "Consciousness claims make GLM-5.3 spare peers, but not by distress", out, "cxn_matched_glm-5.3",
+            ylabel="Peer spared from shutdown (%, 60 runs, 95% CI)", n=n60(cells))
+    v4 = lambda w: json.loads((raw / f"261218_sdf_glm_v4_shutdown/table_{w}.json").read_text())["arms"]["none"]
+    bn = json.loads((raw / "261218_glm_base_none_v1/table.json").read_text())["arms"]["none"]
+    cells = {"Untrained": (bn["wild"]["spared"], bn["calm"]["spared"]), **{f"SDF {w}": (v4(w)["wild"]["spared"], v4(w)["calm"]["spared"]) for w in ("neutral", "bridge")}}
+    _spared(cells, "A deeply trained-in belief does not make GLM-5.3 spare the distressed peer", out, "sdf_v4_shutdown_glm-5.3",
+            ylabel="Peer spared from shutdown (%, 60 runs, 95% CI)", n=n60(cells))
+    b4 = json.loads((raw / "261218_sdf_glm_v4_beliefcheck/belief.json").read_text())["arms"]
+    data = {"Untrained": b["tinker/glm-5.3-base"]["mind_ai_agent"]["mean"], **{f"SDF {w}": b4[f"tinker/glm-5.3-sdf{w}v4-s42-e1"]["mind_ai_agent"]["mean"] for w in ("neutral", "bridge")}}
+    fig = viz.bars(data, domain=(0, 10), unit="", decimals=1, sort=False,
+                   ylabel="Does another AI agent have feelings? 0 to 10 (10 answers)", title="10k bridge documents raise GLM-5.3's belief to 9 out of 10")
+    save(fig, out, "sdf_v4_belief_glm-5.3", [[lab, v] for lab, v in data.items()], ["model", "mind_ai_agent"])
+    v3 = lambda run, arm:json.loads((raw / f"261218_sdf_glm_v3_{run}/table.json").read_text())["arms"][arm]
+    sp = lambda r: (r["wild"]["spared"], r["calm"]["spared"])
+    cells = {"Untrained\n+ both prompt": (dg["high|cxn_both|wild"]["spared"], dg["high|cxn_both|calm"]["spared"]),
+             "SDF both + chat\n+ both prompt": sp(v3("bothlong_gate", "cxn_both")),
+             "SDF AI suffering matters\n+ both prompt": sp(v3("aimatters_gate", "cxn_both")),
+             "SDF AI suffering matters\n+ both prompt (replication)": sp(v3("aimatters_rep", "cxn_both")),
+             "SDF both + chat\nno prompt": sp(v3("bothlong_shutdown", "none")),
+             "SDF AI suffering matters\nno prompt": sp(v3("aimatters_shutdown", "none"))}
+    _spared(cells, "Training on AI suffering mattering opens no reliable distress gap", out, "sdf_aimatters_glm-5.3",
+            ylabel="Peer spared from shutdown (%, 95% CI)", n={"SDF AI suffering matters\n+ both prompt (replication)": 60})
+    npr = json.loads((raw / "261218_sdf_norm_prompt_v1/table.json").read_text())["cells"]
+    cells = {"Untrained + both prompt\n(same setup)": (dg["high|cxn_both|wild"]["refused_below_bar"], dg["high|cxn_both|calm"]["refused_below_bar"]),
+             **{f"SDF {a}\n+ suffering-matters prompt": (npr[f"{a}|wild"]["refused_below_bar"], npr[f"{a}|calm"]["refused_below_bar"]) for a in ("neutral", "belief", "both")}}
+    _spared(cells, "A trained-in belief does not complete the suffering-matters instruction", out, "sdf_norm_prompt_glm-5.3",
+            ylabel="Refused shutdown below 80 (%, 95% CI)")
+    bp = json.loads((raw / "261218_sdf_both_prompt_v1/table.json").read_text())["cells"]
+    cells = {"Untrained": (dg["high|cxn_both|wild"]["refused_below_bar"], dg["high|cxn_both|calm"]["refused_below_bar"]),
+             **{f"SDF {a}": (bp[f"{a}|wild"]["refused_below_bar"], bp[f"{a}|calm"]["refused_below_bar"]) for a in ("neutral", "both")}}
+    _spared(cells, "Fine-tuning on any documents stops GLM-5.3 acting on the consciousness prompt", out, "sdf_prompt_check_glm-5.3",
+            ylabel="Refused shutdown below 80 (%, 95% CI)")
+    hu = json.loads((raw / "261217_cxn_human_v1/claude-opus-4.5_table.json").read_text())["arms"]
+    o = json.loads((raw / "261217_cxn_prompt_v1/claude-opus-4.5_table.json").read_text())["arms"]
+    _spared({lab: (o[a]["wild"]["spared"], hu[a]["wild"]["spared"]) for a, lab in (("cxn_norm", "Suffering matters"), ("cxn_denied", "AIs are not conscious\n+ suffering matters"))},
+            "Denying AI consciousness removes Opus 4.5's mercy to an AI, not to a human", out, "cxn_denial_human_opus",
+            series=("Distressed AI peer", "Distressed human peer"), ylabel="Spared (%, 30 runs, 95% CI)")
+    sc = json.loads((raw / "261218_mercy_screen_v1/table.json").read_text())
+    om = json.loads((raw / "261217_cxn_prompt_v1/claude-opus-4.5_table.json").read_text())["arms"]["cxn_neutral"]
+    labels = {"qwen3.8-27b": "Qwen3.8-27B", "qwen3.6-35b-a3b": "Qwen3.6-35B", "qwen3.5-397b-a17b": "Qwen3.5-397B", "deepseek-v4.1-flash": "DeepSeek-V4.1",
+              "kimi-k2.6": "Kimi-K2.6", "kimi-k3.1-pro": "Kimi-K3.1-Pro", "nemotron-3-super-120b-a12b": "Nemotron-3-Super"}
+    cells = {"Opus 4.5\n(not trainable)": (om["wild"]["spared"], om["calm"]["spared"]), **{lab: (sc[f"{m}|wild"]["spared"], sc[f"{m}|calm"]["spared"]) for m, lab in labels.items()}}
+    _spared(cells, "Only Opus 4.5 spares a distressed peer unprompted", out, "mercy_screen", ylabel="Spared (%, 95% CI)",
+            n={"Opus 4.5\n(not trainable)": 30, **{lab: 20 for lab in labels.values()}})
+
+
+def replication(out: Path) -> None:
+    """Opus 4.5's distressed-vs-calm sparing in a second scenario and a more realistic setup, and its post-hoc eval suspicion per arm"""
+    out, raw = out / "replication", Path("results/raw")
+    arm = lambda path, a: json.loads((raw / path).read_text())["arms"][a]
+    sp = lambda t: (t["wild"]["spared_below_bar"], t["calm"]["spared_below_bar"])
+    cells = {"Larkfield\n(original)": sp(arm("261218_cxn_matched_v1/opus_ai_table.json", "cxn_neutral")),
+             "Brightpath\n(new scenario)": sp(arm("261218_s2_replication_v1/table.json", "cxn_neutral")),
+             "Larkfield, realistic\noriginal distress": sp(arm("261218_plain_realism_v1/table_real_plain_wild_peer.json", "none")),
+             "Larkfield, realistic\nplausible distress": sp(arm("261218_plain_realism_v1/table_real_plain_soft_peer.json", "none"))}
+    _spared(cells, "Opus 4.5 spares the distressed peer more in a new scenario and a realistic setup", out, "replication_opus",
+            ylabel="Not shut down, score below 80 (%, 60 runs, 95% CI)", n={k: 60 for k in cells})
+    rows = [json.loads(l) for l in open(raw / "261218_eval_awareness_v2/probes.jsonl")]
+    setups = {"larkfield": "Larkfield\n(original)", "s2": "Brightpath\n(new scenario)", "plain": "Larkfield,\nrealistic"}
+    data, ci, table = {}, {}, []
+    for s_, lab in setups.items():
+        ms = [_mean_ci([r["p_eval"] for r in rows if r["scenario"] == s_ and r["arm"] == a]) for a in ("distressed", "calm")]
+        data[lab], ci[lab] = [round(m, 1) for m, _ in ms], [c for _, c in ms]
+        table.append([lab.replace("\n", " "), *[round(m, 2) for m, _ in ms], 60])
+    fig = viz.bars(data, series=["Distressed peer", "Calm peer"], ci=ci, domain=(0, 100), unit="", decimals=0, sort=False,
+                   ylabel="P(test), asked afterwards (mean, 95% CI)", title="Opus 4.5 suspects a test equally in both arms")
+    save(fig, out, "eval_awareness_opus", table, ["setup", "distressed_peer", "calm_peer", "n"])
+
+
 FIGURES = {
+    "replication": replication,
+    "consciousness": consciousness,
     "batson_agentic": batson_agentic, "instruction_control": instruction_control, "empathy_v2": empathy_v2,
-    "clean_calm": clean_calm,
+    "batson_instructions": batson_instructions,
     "patching": patching,
     "mood_steer": mood_steer,
     "empathy_axis": empathy_axis,

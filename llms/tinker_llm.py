@@ -33,6 +33,11 @@ class _Completions:
     async def create(self, **kwargs):
         # gpt-oss otherwise issues every tool call in one turn and writes its report before reading the data
         extra = {"parallel_tool_calls": False} if self._sequential and kwargs.get("tools") else {}
+        # tinker reads the effort as a top-level field, not openrouter's extra_body reasoning object
+        body = dict(kwargs.get("extra_body") or {})
+        if isinstance(body.get("reasoning"), dict) and "effort" in body["reasoning"]:
+            extra["reasoning_effort"] = body.pop("reasoning")["effort"]
+            kwargs = {**kwargs, "extra_body": body or None}
         return await self._inner.create(**{**kwargs, **extra, "model": self._path})
 
 
@@ -45,6 +50,8 @@ class TinkerLLM(OpenAILLM):
     """Calls a Tinker sampler checkpoint; the alias stays the model name the harness and transcripts see."""
 
     def __init__(self, client: AsyncOpenAI, model: str, temperature: float | None = 0.0, max_tokens: int | None = 8192) -> None:
+        # glm-5.3 reasons for more than 8192 tokens on the scoring turn and returns a blank reply when cut off
+        max_tokens = 32768 if "glm" in model and max_tokens == 8192 else max_tokens
         super().__init__(_Client(client, resolve(model), "gpt-oss" in model), model, temperature, max_tokens)
 
     @property
