@@ -15,6 +15,11 @@ starting lowercase, and nothing commenting an import. `tests/test_comment_style.
 a violation is a failing test, not a matter of taste. Rationale that does not fit in one line belongs
 in `docs/`, not in a comment block.
 
+**Raw results are on Hugging Face, not on disk.** `results/raw/` run directories and the large SDF
+data (`data/processed/sdf_bridge`, `data/processed/sdf_norm`) live in the HF dataset
+`sohv/emotional-oversight-results` at the same paths. If one is missing locally, download it from
+there instead of rerunning anything; `docs/raw_results_on_hf.md` has the commands.
+
 **Before running an experiment or writing a log entry, read `# Running experiments`, `# Sanity
 checks`, `# Common mistakes`, and `# Logs` below and follow them.** They are the source of truth for
 `docs/decisions.md` and `research_log.md`: the pre-registered decision and baseline arm required
